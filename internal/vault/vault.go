@@ -141,6 +141,8 @@ func (s *Service) Unlock(password string) error {
 	if d.TimeoutMin <= 0 {
 		d.TimeoutMin = defaultTimeoutMin
 	}
+	// Повторный вход заменяет ключ: прежний буфер нужно затереть до потери ссылки.
+	crypto.Wipe(s.key)
 	s.key, s.salt, s.params = key, blob.Salt, blob.Params
 	s.data = &d
 	s.lastSeen = s.now()
