@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vault</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Экран входа: создание хранилища или ввод мастер-пароля -->
+<section id="screen-lock" class="screen">
+  <div class="card">
+    <h1>Vault</h1>
+    <p id="lock-hint" class="hint">Введите мастер-пароль.</p>
+    <input type="password" id="master-password" placeholder="Мастер-пароль" autocomplete="current-password">
+    <input type="password" id="master-password-repeat" class="hidden" placeholder="Повторите пароль" autocomplete="new-password">
+    <button id="unlock-button" class="primary">Открыть</button>
+    <p id="lock-error" class="error"></p>
+  </div>
+</section>
+
+<!-- Основной экран -->
+<section id="screen-main" class="screen hidden">
+  <header>
+    <span class="logo">Vault</span>
+    <input type="search" id="search" placeholder="Поиск по названию или логину">
+    <button id="add-button">Добавить</button>
+    <button id="settings-button">Настройки</button>
+    <button id="lock-button">Заблокировать</button>
+  </header>
+
+  <main>
+    <ul id="records" class="records"></ul>
+    <div id="empty" class="empty hidden">Записей нет</div>
+
+    <!-- Карточка записи -->
+    <div id="editor" class="editor hidden">
+      <h2 id="editor-title">Новая запись</h2>
+      <label>Название<input id="field-title" autocomplete="off"></label>
+      <label>Логин<input id="field-login" autocomplete="off"></label>
+      <label>Пароль
+        <span class="password-row">
+          <input id="field-password" type="password" autocomplete="new-password">
+          <button id="toggle-password" type="button">Показать</button>
+          <button id="copy-password" type="button">Копировать</button>
+          <button id="generate-password" type="button">Сгенерировать</button>
+        </span>
+      </label>
+      <div id="generator" class="generator hidden">
+        <label class="inline">Длина <input id="gen-length" type="number" min="8" max="64" value="16"></label>
+        <label class="inline"><input id="gen-upper" type="checkbox" checked> A-Z</label>
+        <label class="inline"><input id="gen-digits" type="checkbox" checked> 0-9</label>
+        <label class="inline"><input id="gen-symbols" type="checkbox"> !@#$</label>
+        <button id="gen-run" type="button">Создать пароль</button>
+      </div>
+      <label>Сайт<input id="field-url" autocomplete="off"></label>
+      <label>Заметка<textarea id="field-note" rows="3"></textarea></label>
+      <p id="editor-error" class="error"></p>
+      <div class="actions">
+        <button id="save-record" class="primary">Сохранить</button>
+        <button id="delete-record" class="danger hidden">Удалить</button>
+        <button id="close-editor">Закрыть</button>
+      </div>
+    </div>
+
+    <!-- Настройки -->
+    <div id="settings" class="editor hidden">
+      <h2>Настройки</h2>
+      <label>Блокировать через (минут)<input id="timeout" type="number" min="1" max="120"></label>
+      <button id="save-timeout">Сохранить таймаут</button>
+      <h3>Смена мастер-пароля</h3>
+      <label>Текущий<input id="old-password" type="password" autocomplete="current-password"></label>
+      <label>Новый<input id="new-password" type="password" autocomplete="new-password"></label>
+      <button id="change-password">Сменить</button>
+      <h3>Резервная копия</h3>
+      <p class="hint">Файл выгружается в зашифрованном виде. Чтобы восстановить его на другом компьютере, положите файл на место хранилища.</p>
+      <button id="export">Скачать копию</button>
+      <p id="settings-error" class="error"></p>
+      <div class="actions">
+        <button id="close-settings">Закрыть</button>
+      </div>
+    </div>
+  </main>
+</section>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
