@@ -6,6 +6,7 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net"
 	"net/http"
@@ -277,7 +278,18 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+	// Читаем всё тело: иначе валидный префикс скрывает хвост и превышение лимита.
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeErr(w, http.StatusRequestEntityTooLarge, "размер запроса превышает 1 МиБ")
+		} else {
+			writeErr(w, http.StatusBadRequest, "не удалось прочитать запрос")
+		}
+		return false
+	}
+	if err := json.Unmarshal(body, dst); err != nil {
 		writeErr(w, http.StatusBadRequest, "не удалось разобрать запрос")
 		return false
 	}
