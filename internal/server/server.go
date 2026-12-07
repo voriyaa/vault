@@ -6,7 +6,9 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
 	"strings"
@@ -131,6 +133,18 @@ type passwordRequest struct {
 }
 
 func (s *Server) create(w http.ResponseWriter, r *http.Request) {
+	// Браузер указывает Origin. Клиент без Origin должен отправить JSON,
+	// который браузер не может послать с другого сайта без CORS preflight.
+	if origins := r.Header.Values("Origin"); len(origins) != 0 &&
+		(len(origins) != 1 || !strings.EqualFold(origins[0], "http://"+r.Host)) {
+		writeErr(w, http.StatusForbidden, "недопустимый источник запроса")
+		return
+	}
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		writeErr(w, http.StatusUnsupportedMediaType, "ожидался Content-Type application/json")
+		return
+	}
 	var req passwordRequest
 	if !readJSON(w, r, &req) {
 		return
@@ -277,7 +291,18 @@ func (s *Server) export(w http.ResponseWriter, r *http.Request) {
 }
 
 func readJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
-	if err := json.NewDecoder(r.Body).Decode(dst); err != nil {
+	// Читаем всё тело: иначе валидный префикс скрывает хвост и превышение лимита.
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeErr(w, http.StatusRequestEntityTooLarge, "размер запроса превышает 1 МиБ")
+		} else {
+			writeErr(w, http.StatusBadRequest, "не удалось прочитать запрос")
+		}
+		return false
+	}
+	if err := json.Unmarshal(body, dst); err != nil {
 		writeErr(w, http.StatusBadRequest, "не удалось разобрать запрос")
 		return false
 	}
@@ -299,6 +324,8 @@ func writeServiceErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, vault.ErrLocked):
 		writeErr(w, http.StatusUnauthorized, err.Error())
+	case errors.Is(err, vault.ErrUnlockInProgress):
+		writeErr(w, http.StatusTooManyRequests, err.Error())
 	case errors.Is(err, vault.ErrNotFound):
 		writeErr(w, http.StatusNotFound, err.Error())
 	default:

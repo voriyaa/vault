@@ -19,11 +19,12 @@ import (
 )
 
 var (
-	ErrLocked        = errors.New("хранилище заблокировано")
-	ErrNotFound      = errors.New("запись не найдена")
-	ErrExists        = errors.New("хранилище уже создано")
-	ErrNoVault       = errors.New("хранилище ещё не создано")
-	ErrShortPassword = errors.New("мастер-пароль должен быть не короче 8 символов")
+	ErrLocked           = errors.New("хранилище заблокировано")
+	ErrNotFound         = errors.New("запись не найдена")
+	ErrExists           = errors.New("хранилище уже создано")
+	ErrNoVault          = errors.New("хранилище ещё не создано")
+	ErrUnlockInProgress = errors.New("попытка открытия уже выполняется")
+	ErrShortPassword    = errors.New("мастер-пароль должен быть не короче 8 символов")
 )
 
 const (
@@ -51,8 +52,9 @@ type data struct {
 
 // Service хранит состояние открытого хранилища.
 type Service struct {
-	mu    sync.Mutex
-	store *storage.Store
+	mu       sync.Mutex
+	unlockMu sync.Mutex // не допускает параллельных попыток входа
+	store    *storage.Store
 
 	key    []byte
 	salt   []byte
@@ -62,11 +64,12 @@ type Service struct {
 	lastSeen time.Time
 	failed   int
 
-	now func() time.Time // подменяется в тестах
+	now  func() time.Time    // подменяется в тестах
+	wait func(time.Duration) // подменяется в тестах
 }
 
 func New(store *storage.Store) *Service {
-	return &Service{store: store, now: time.Now}
+	return &Service{store: store, now: time.Now, wait: time.Sleep}
 }
 
 func (s *Service) Exists() bool { return s.store.Exists() }
@@ -107,13 +110,25 @@ func (s *Service) Create(password string) error {
 // Unlock открывает хранилище. При повторных неудачах ответ намеренно
 // замедляется: вместе со стоимостью Argon2id это делает перебор дорогим.
 func (s *Service) Unlock(password string) error {
+	if !s.unlockMu.TryLock() {
+		return ErrUnlockInProgress
+	}
+	defer s.unlockMu.Unlock()
+
+	s.mu.Lock()
+	delay := unlockDelay(s.failed)
+	s.mu.Unlock()
+	// Ожидание ограничивает новые попытки входа и не мешает чтению записей.
+	if delay > 0 {
+		s.wait(delay)
+	}
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	if !s.store.Exists() {
 		return ErrNoVault
 	}
-	s.throttle()
 
 	blob, err := s.store.Load()
 	if err != nil {
@@ -141,6 +156,8 @@ func (s *Service) Unlock(password string) error {
 	if d.TimeoutMin <= 0 {
 		d.TimeoutMin = defaultTimeoutMin
 	}
+	// Повторный вход заменяет ключ: прежний буфер нужно затереть до потери ссылки.
+	crypto.Wipe(s.key)
 	s.key, s.salt, s.params = key, blob.Salt, blob.Params
 	s.data = &d
 	s.lastSeen = s.now()
@@ -148,15 +165,15 @@ func (s *Service) Unlock(password string) error {
 	return nil
 }
 
-func (s *Service) throttle() {
-	if s.failed < 3 {
-		return
+func unlockDelay(failed int) time.Duration {
+	switch {
+	case failed < 3:
+		return 0
+	case failed >= 7:
+		return 5 * time.Second
+	default:
+		return (500 * time.Millisecond) << uint(failed-3)
 	}
-	delay := time.Duration(1<<uint(s.failed-3)) * 500 * time.Millisecond
-	if delay > 5*time.Second {
-		delay = 5 * time.Second
-	}
-	time.Sleep(delay)
 }
 
 // Lock закрывает хранилище и затирает ключ в памяти.

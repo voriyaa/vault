@@ -16,6 +16,10 @@ const (
 	KeySize   = 32 // AES-256
 	SaltSize  = 16
 	NonceSize = 12 // стандартный размер nonce для GCM
+
+	maxArgonTime    = 10
+	maxArgonMemory  = 256 * 1024 // КиБ: не более 256 МиБ на вывод ключа
+	maxArgonThreads = 16
 )
 
 // ErrBadKey возвращается, когда данные не расшифровываются: либо пароль
@@ -36,11 +40,12 @@ func DefaultParams() Params {
 	return Params{Time: 3, Memory: 64 * 1024, Threads: 4}
 }
 
-// Valid защищает от файла с заниженными параметрами: если кто-то подменит
-// заголовок на memory=8, ключ будет выводиться быстро и подбор упростится.
-// Заголовок подписан тегом GCM, но проверка дешёвая, пусть будет.
+// Valid ограничивает стоимость вывода ключа из недоверенного заголовка.
+// Подлинность заголовка проверяется GCM только после вычисления ключа.
 func (p Params) Valid() bool {
-	return p.Time >= 1 && p.Memory >= 16*1024 && p.Threads >= 1
+	return p.Time >= 1 && p.Time <= maxArgonTime &&
+		p.Memory >= 16*1024 && p.Memory <= maxArgonMemory &&
+		p.Threads >= 1 && p.Threads <= maxArgonThreads
 }
 
 // DeriveKey выводит ключ шифрования из мастер-пароля и соли.
