@@ -37,6 +37,9 @@ func do(t *testing.T, s *Server, method, path, token, body string) *httptest.Res
 	}
 	req := httptest.NewRequest(method, "http://"+testHost+path, reader)
 	req.Host = testHost
+	if body != "" || path == "/api/create" {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if token != "" {
 		req.Header.Set("X-Vault-Session", token)
 	}
